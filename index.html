@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจองที่พัก - สมาคมสาธารณสุขจังหวัดขอนแก่น</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
+        /* ซ่อน radio/checkbox มาตรฐาน เพื่อทำปุ่มแบบ Custom */
+        input[type="radio"].peer-radio:checked + div {
+            background-color: #0ea5e9; /* Tailwind sky-500 */
+            color: white;
+            border-color: #0ea5e9;
+        }
+        .loading-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8); display: flex;
+            justify-content: center; align-items: center; z-index: 50; flex-direction: column;
+        }
+        .spinner {
+            border: 4px solid #f3f3f3; border-top: 4px solid #0ea5e9;
+            border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="text-gray-800 antialiased">
+
+    <!-- Loading Spinner -->
+    <div id="loader" class="loading-overlay hidden">
+        <div class="spinner mb-4"></div>
+        <div class="text-sky-600 font-semibold text-lg" id="loaderText">กำลังประมวลผล...</div>
+    </div>
+
+    <!-- Navbar -->
+    <nav class="bg-sky-700 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4">
+            <div class="flex justify-between items-center py-4">
+                <div class="flex items-center space-x-2 cursor-pointer" onclick="showView('form')">
+                    <i data-lucide="hotel" class="h-6 w-6"></i>
+                    <span class="font-semibold text-lg tracking-wide hidden sm:block">ระบบจองที่พัก รพ.สต.เมืองขอนแก่น</span>
+                    <span class="font-semibold text-lg tracking-wide sm:hidden">จองที่พัก ขอนแก่น</span>
+                </div>
+                <div class="flex space-x-3">
+                    <button onclick="showView('form')" class="hover:bg-sky-600 px-3 py-1.5 rounded-md transition text-sm flex items-center">
+                        <i data-lucide="file-text" class="h-4 w-4 mr-1"></i> แบบฟอร์ม
+                    </button>
+                    <button id="navAdminBtn" onclick="showView('login')" class="bg-sky-800 hover:bg-sky-900 px-3 py-1.5 rounded-md transition text-sm flex items-center shadow-inner">
+                        <i data-lucide="lock" class="h-4 w-4 mr-1"></i> ผู้ดูแลระบบ
+                    </button>
+                    <button id="navLogoutBtn" onclick="logoutAdmin()" class="hidden bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-md transition text-sm flex items-center shadow-inner">
+                        <i data-lucide="log-out" class="h-4 w-4 mr-1"></i> ออกจากระบบ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <main class="max-w-6xl mx-auto px-4 py-6">
+
+        <!-- ======================= VIEW: FORM ======================= -->
+        <div id="view-form" class="fade-in">
+            <!-- Header Banner -->
+            <div class="bg-white rounded-xl shadow-sm p-6 mb-6 border-l-4 border-sky-500">
+                <h1 class="text-2xl font-bold text-gray-800 mb-2">ลงทะเบียนจองที่พัก โรงแรมระยองรีสอร์ท จ.ระยอง</h1>
+                <p class="text-gray-600">การประชุมสมาคมสาธารณสุขจังหวัดขอนแก่น (เครือข่าย รพ.สต. อำเภอเมืองขอนแก่น)</p>
+                <div class="flex items-center mt-3 text-sm text-sky-600 bg-sky-50 p-2 rounded-lg inline-block">
+                    <i data-lucide="calendar" class="h-4 w-4 inline mr-1"></i>
+                    กำหนดการประชุม: 22 - 24 กรกฎาคม 2569
+                </div>
+                <div id="modeAlert" class="mt-2 text-xs text-orange-500 hidden font-semibold">
+                    <i data-lucide="alert-circle" class="h-3 w-3 inline mr-1"></i>ระบบกำลังทำงานในโหมดออฟไลน์ (Demo) เนื่องจากยังไม่ได้ตั้งค่า Google Apps Script
+                </div>
+            </div>
+
+            <form id="bookingForm" class="space-y-6">
+                <input type="hidden" id="BookingID" value="">
+                
+                <!-- Section 1: ข้อมูลผู้จอง -->
+                <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+                    <div class="bg-gray-50 px-6 py-4 border-b border-gray-100 font-semibold text-gray-700 flex items-center">
+                        <span class="bg-sky-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm mr-2">1</span>
+                        ข้อมูลผู้จอง (Booking Information)
+                    </div>
+                    <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">ชื่อ-นามสกุล <span class="text-red-500">*</span></label>
+                            <input type="text" id="FullName" required class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">ตำแหน่ง <span class="text-red-500">*</span></label>
+                            <div class="flex flex-wrap gap-2">
+                                <label class="cursor-pointer"><input type="radio" name="Position" value="นักวิชาการสาธารณสุข" required class="peer-radio sr-only" onchange="toggleOtherPos()"><div class="px-4 py-2 rounded-full border border-gray-300 text-sm hover:bg-gray-50 transition-colors">นักวิชาการสาธารณสุข</div></label>
+                                <label class="cursor-pointer"><input type="radio" name="Position" value="พยาบาลวิชาชีพ" class="peer-radio sr-only" onchange="toggleOtherPos()"><div class="px-4 py-2 rounded-full border border-gray-300 text-sm hover:bg-gray-50 transition-colors">พยาบาลวิชาชีพ</div></label>
+                                <label class="cursor-pointer"><input type="radio" name="Position" value="เจ้าพนักงานสาธารณสุข" class="peer-radio sr-only" onchange="toggleOtherPos()"><div class="px-4 py-2 rounded-full border border-gray-300 text-sm hover:bg-gray-50 transition-colors">เจ้าพนักงานสาธารณสุข</div></label>
+                                <label class="cursor-pointer"><input type="radio" name="Position" value="แพทย์แผนไทย" class="peer-radio sr-only" onchange="toggleOtherPos()"><div class="px-4 py-2 rounded-full border border-gray-300 text-sm hover:bg-gray-50 transition-colors">แพทย์แผนไทย</div></label>
+                                <label class="cursor-pointer"><input type="radio" name="Position" id="posOther" value="อื่นๆ" class="peer-radio sr-only" onchange="toggleOtherPos()"><div class="px-4 py-2 rounded-full border border-gray-300 text-sm hover:bg-gray-50 transition-colors">อื่นๆ ระบุ</div></label>
+                            </div>
+                            <input type="text" id="PositionOther" placeholder="โปรดระบุตำแหน่ง..." class="mt-3 w-full rounded-lg border-gray-300 border px-4 py-2 hidden focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">เพศ <span class="text-red-500">*</span></label>
+                            <div class="flex gap-2">
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="Gender" value="ชาย" required class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">ชาย</div></label>
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="Gender" value="หญิง" class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">หญิง</div></label>
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="Gender" value="อื่นๆ" class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">อื่นๆ</div></label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">อายุ (ปี)</label>
+                            <input type="number" id="Age" min="18" max="100" class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">เบอร์โทรศัพท์ <span class="text-red-500">*</span></label>
+                            <input type="tel" id="Phone" required class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">อีเมล</label>
+                            <input type="email" id="Email" class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">หน่วยงาน / สังกัด</label>
+                            <input type="text" id="Organization" value="รพ.สต." class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">ตำบล</label>
+                            <input type="text" id="Subdistrict" class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: รายละเอียดการเข้าพัก -->
+                <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+                    <div class="bg-gray-50 px-6 py-4 border-b border-gray-100 font-semibold text-gray-700 flex items-center">
+                        <span class="bg-sky-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm mr-2">2</span>
+                        รายละเอียดการเข้าพัก (Accommodation Details)
+                    </div>
+                    <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เช็กอิน <span class="text-red-500">*</span></label>
+                            <input type="date" id="CheckIn" required value="2026-07-22" onchange="calculateNights()" class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none bg-gray-50">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">วันที่เช็กเอาต์ <span class="text-red-500">*</span></label>
+                            <input type="date" id="CheckOut" required value="2026-07-24" onchange="calculateNights()" class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none bg-gray-50">
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">จำนวนคืน</label>
+                            <input type="text" id="Nights" readonly value="2 คืน" class="w-full rounded-lg border-transparent bg-sky-50 text-sky-700 font-semibold px-4 py-2 cursor-not-allowed">
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">ประเภทห้องพัก <span class="text-red-500">*</span></label>
+                            <div class="flex gap-2">
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="RoomType" value="ห้องเดี่ยว" required class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">ห้องเดี่ยว</div></label>
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="RoomType" value="ห้องคู่" class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">ห้องคู่</div></label>
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="RoomType" value="ห้องพักรวม" class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">ห้องพักรวม</div></label>
+                            </div>
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">ประเภทการเข้าพัก <span class="text-red-500">*</span></label>
+                            <div class="flex gap-2">
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="StayType" value="พักเดี่ยว" required onchange="toggleRoommate()" class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">พักเดี่ยว</div></label>
+                                <label class="cursor-pointer flex-1 text-center"><input type="radio" name="StayType" value="พักคู่" onchange="toggleRoommate()" class="peer-radio sr-only"><div class="px-4 py-2 rounded-lg border border-gray-300 text-sm transition-colors">พักคู่</div></label>
+                            </div>
+                        </div>
+
+                        <div class="md:col-span-2 hidden" id="roommateContainer">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">พักคู่กับ (ระบุชื่อ-สกุล) <span class="text-red-500">*</span></label>
+                            <input type="text" id="Roommate" class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none">
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">ความต้องการพิเศษ (ถ้ามี)</label>
+                            <textarea id="SpecialRequest" rows="2" placeholder="เช่น ทานมังสวิรัติ, แพ้อาหารทะเล, ขอเตียงเสริม..." class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500 focus:outline-none"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-center pt-4 pb-8">
+                    <button type="submit" id="submitBtn" class="bg-sky-600 hover:bg-sky-700 text-white font-semibold py-3 px-10 rounded-full shadow-lg transition transform hover:-translate-y-1 w-full md:w-auto text-lg flex items-center justify-center">
+                        <i data-lucide="save" class="h-5 w-5 mr-2"></i> <span id="submitBtnText">บันทึกข้อมูลการจอง</span>
+                    </button>
+                    <button type="button" id="cancelEditBtn" onclick="cancelEdit()" class="hidden ml-4 bg-gray-500 hover:bg-gray-600 text-white font-semibold py-3 px-6 rounded-full shadow transition text-lg">
+                        ยกเลิกการแก้ไข
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- ======================= VIEW: LOGIN ======================= -->
+        <div id="view-login" class="hidden fade-in max-w-md mx-auto mt-10">
+            <div class="bg-white p-8 rounded-xl shadow-md border-t-4 border-sky-600">
+                <div class="text-center mb-6">
+                    <div class="bg-sky-100 p-3 rounded-full inline-block mb-2">
+                        <i data-lucide="shield-check" class="h-8 w-8 text-sky-600"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-800">สำหรับผู้ดูแลระบบ</h2>
+                    <p class="text-sm text-gray-500 mt-1">เข้าสู่ระบบเพื่อจัดการข้อมูล</p>
+                </div>
+                <form id="loginForm" onsubmit="handleLogin(event)">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Username</label>
+                            <input type="text" id="username" required class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                            <input type="password" id="password" required class="w-full rounded-lg border-gray-300 border px-4 py-2 focus:ring-2 focus:ring-sky-500">
+                        </div>
+                        <div id="loginError" class="text-red-500 text-sm text-center hidden">Username หรือ Password ไม่ถูกต้อง</div>
+                        <button type="submit" class="w-full bg-sky-600 hover:bg-sky-700 text-white font-semibold py-2 px-4 rounded-lg shadow transition">
+                            เข้าสู่ระบบ
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ======================= VIEW: DASHBOARD ======================= -->
+        <div id="view-dashboard" class="hidden fade-in">
+            <div class="flex justify-between items-end mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800"><i data-lucide="bar-chart-2" class="inline h-6 w-6 mr-1 text-sky-600"></i> Dashboard วิเคราะห์ข้อมูล</h2>
+                    <p class="text-gray-600 text-sm mt-1">สรุปข้อมูลการลงทะเบียนเข้าร่วมประชุม</p>
+                </div>
+                <button onclick="loadDashboardData()" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 py-1.5 px-3 rounded-md text-sm flex items-center shadow-sm">
+                    <i data-lucide="refresh-cw" class="h-4 w-4 mr-1"></i> รีเฟรชข้อมูล
+                </button>
+            </div>
+
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500">
+                    <div class="text-sm text-gray-500 mb-1">ผู้ลงทะเบียนทั้งหมด</div>
+                    <div class="text-3xl font-bold text-gray-800" id="statTotal">0</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-pink-500">
+                    <div class="text-sm text-gray-500 mb-1">เพศหญิง / ชาย</div>
+                    <div class="text-2xl font-bold text-gray-800" id="statGender">0 / 0</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-500">
+                    <div class="text-sm text-gray-500 mb-1">พักคู่ / พักเดี่ยว</div>
+                    <div class="text-2xl font-bold text-gray-800" id="statStayType">0 / 0</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-orange-500">
+                    <div class="text-sm text-gray-500 mb-1">อายุเฉลี่ย (SD)</div>
+                    <div class="text-2xl font-bold text-gray-800" id="statAge">0 (0)</div>
+                </div>
+            </div>
+
+            <!-- Position & Room Stats -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm">
+                    <h3 class="font-semibold text-gray-700 mb-3 border-b pb-2">สัดส่วนตำแหน่ง (ความถี่/ร้อยละ)</h3>
+                    <div id="statPosition" class="space-y-2 text-sm">
+                        <!-- Render via JS -->
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm">
+                    <h3 class="font-semibold text-gray-700 mb-3 border-b pb-2">ประเภทห้องพัก</h3>
+                    <div id="statRoomType" class="space-y-2 text-sm">
+                         <!-- Render via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Table -->
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                    <h3 class="font-semibold text-gray-700">รายละเอียดผู้เข้าร่วม (คลิกที่รายชื่อเพื่อแก้ไข/เติมข้อมูล Missing)</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 text-sm">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ลำดับ</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ชื่อ-สกุล</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ตำแหน่ง</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">รพ.สต.</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">สถานะข้อมูล</th>
+                                <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTableBody" class="bg-white divide-y divide-gray-200">
+                            <!-- Render via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // การตั้งค่าระบบ
+        // ==========================================
+        // นำ URL ของ Google Apps Script (Web App) มาใส่ที่นี่
+        // เช่น "https://script.google.com/macros/s/AKfycby.../exec"
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbyotz5v4ZJJD8jWH4Sjh8ajf81pLGFO1jF9N88_sLz3rAYXHbENSHZ4xNFpu-7koG-aJA/exec"; 
+        
+        let localData = []; // สำหรับโหมด Offline/Demo
+        let isAdmin = false;
+
+        // ==========================================
+        // การทำงานเมื่อโหลดหน้าเว็บ
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            calculateNights(); // คำนวณคืนเริ่มต้น
+            
+            // ตรวจสอบโหมด
+            if(!GAS_URL) {
+                document.getElementById('modeAlert').classList.remove('hidden');
+                // โหลดข้อมูล Demo จาก LocalStorage
+                const saved = localStorage.getItem('hotelBookingDemoData');
+                if(saved) localData = JSON.parse(saved);
+            }
+        });
+
+        // ==========================================
+        // UI Logic (ฟอร์ม)
+        // ==========================================
+        function toggleOtherPos() {
+            const isOther = document.getElementById('posOther').checked;
+            const otherInput = document.getElementById('PositionOther');
+            if (isOther) {
+                otherInput.classList.remove('hidden');
+                otherInput.required = true;
+            } else {
+                otherInput.classList.add('hidden');
+                otherInput.required = false;
+                otherInput.value = '';
+            }
+        }
+
+        function calculateNights() {
+            const cin = new Date(document.getElementById('CheckIn').value);
+            const cout = new Date(document.getElementById('CheckOut').value);
+            if (cin && cout && cout >= cin) {
+                const diffTime = Math.abs(cout - cin);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                document.getElementById('Nights').value = diffDays + " คืน";
+                document.getElementById('Nights').dataset.val = diffDays;
+            } else {
+                document.getElementById('Nights').value = "ระบุวันที่ให้ถูกต้อง";
+                document.getElementById('Nights').dataset.val = 0;
+            }
+        }
+
+        function toggleRoommate() {
+            const isPair = document.querySelector('input[name="StayType"]:checked')?.value === 'พักคู่';
+            const roommateContainer = document.getElementById('roommateContainer');
+            const roommateInput = document.getElementById('Roommate');
+            
+            if (isPair) {
+                roommateContainer.classList.remove('hidden');
+                roommateInput.required = true;
+            } else {
+                roommateContainer.classList.add('hidden');
+                roommateInput.required = false;
+                roommateInput.value = '';
+            }
+        }
+
+        // ==========================================
+        // การสลับหน้า (Routing)
+        // ==========================================
+        function showView(viewName) {
+            document.getElementById('view-form').classList.add('hidden');
+            document.getElementById('view-login').classList.add('hidden');
+            document.getElementById('view-dashboard').classList.add('hidden');
+
+            if (viewName === 'form') {
+                document.getElementById('view-form').classList.remove('hidden');
+            } else if (viewName === 'login') {
+                if (isAdmin) {
+                    document.getElementById('view-dashboard').classList.remove('hidden');
+                    loadDashboardData();
+                } else {
+                    document.getElementById('view-login').classList.remove('hidden');
+                }
+            } else if (viewName === 'dashboard') {
+                if (isAdmin) {
+                    document.getElementById('view-dashboard').classList.remove('hidden');
+                    loadDashboardData();
+                } else {
+                    showView('login');
+                }
+            }
+            window.scrollTo(0,0);
+        }
+
+        // ==========================================
+        // ระบบ Login Admin
+        // ==========================================
+        function handleLogin(e) {
+            e.preventDefault();
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+            
+            // Hardcoded credentials ตามโจทย์
+            if (user === 'admin' && pass === '1234') {
+                isAdmin = true;
+                document.getElementById('navAdminBtn').classList.add('hidden');
+                document.getElementById('navLogoutBtn').classList.remove('hidden');
+                document.getElementById('loginError').classList.add('hidden');
+                document.getElementById('username').value = '';
+                document.getElementById('password').value = '';
+                showView('dashboard');
+            } else {
+                document.getElementById('loginError').classList.remove('hidden');
+            }
+        }
+
+        function logoutAdmin() {
+            isAdmin = false;
+            document.getElementById('navAdminBtn').classList.remove('hidden');
+            document.getElementById('navLogoutBtn').classList.add('hidden');
+            cancelEdit(); // เคลียร์ฟอร์ม
+            showView('form');
+        }
+
+        // ==========================================
+        // Submit ฟอร์ม (เพิ่ม / แก้ไข)
+        // ==========================================
+        document.getElementById('bookingForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const bookingId = document.getElementById('BookingID').value;
+            const isUpdate = bookingId !== "";
+
+            // รวบรวมข้อมูล
+            const formData = {
+                action: isUpdate ? "update" : "save",
+                BookingID: bookingId,
+                FullName: document.getElementById('FullName').value,
+                Position: document.querySelector('input[name="Position"]:checked')?.value || '',
+                PositionOther: document.getElementById('PositionOther').value,
+                Gender: document.querySelector('input[name="Gender"]:checked')?.value || '',
+                Age: document.getElementById('Age').value || '',
+                Phone: document.getElementById('Phone').value,
+                Email: document.getElementById('Email').value,
+                Organization: document.getElementById('Organization').value,
+                Subdistrict: document.getElementById('Subdistrict').value,
+                CheckIn: document.getElementById('CheckIn').value,
+                CheckOut: document.getElementById('CheckOut').value,
+                Nights: document.getElementById('Nights').dataset.val,
+                RoomType: document.querySelector('input[name="RoomType"]:checked')?.value || '',
+                StayType: document.querySelector('input[name="StayType"]:checked')?.value || '',
+                Roommate: document.getElementById('Roommate').value,
+                SpecialRequest: document.getElementById('SpecialRequest').value
+            };
+
+            showLoading(true, isUpdate ? "กำลังอัปเดตข้อมูล..." : "กำลังบันทึกข้อมูล...");
+
+            if (GAS_URL) {
+                // โหมด Online (ใช้งานจริงกับ Google Sheets)
+                try {
+                    const response = await fetch(GAS_URL, {
+                        method: 'POST',
+                        body: JSON.stringify(formData),
+                        // ไม่ใช้ no-cors เพราะเราต้องการอ่าน status กลับมา
+                    });
+                    const result = await response.json();
+                    
+                    showLoading(false);
+                    if(result.status === "success") {
+                        alert(isUpdate ? "อัปเดตข้อมูลเรียบร้อย" : "บันทึกข้อมูลเรียบร้อย ขอบคุณครับ");
+                        if(isAdmin) {
+                            cancelEdit();
+                            showView('dashboard');
+                        } else {
+                            document.getElementById('bookingForm').reset();
+                            calculateNights();
+                        }
+                    } else {
+                        alert("เกิดข้อผิดพลาด: " + result.message);
+                    }
+                } catch (error) {
+                    showLoading(false);
+                    alert("เกิดข้อผิดพลาดในการเชื่อมต่อ อาจเป็นเพราะติด CORS หากตั้งค่า GAS ถูกต้องแล้ว ให้ตรวจสอบการ Deploy");
+                    console.error(error);
+                }
+            } else {
+                // โหมด Offline/Demo (Local Storage)
+                setTimeout(() => {
+                    if (isUpdate) {
+                        const index = localData.findIndex(d => d.BookingID === bookingId);
+                        if(index > -1) {
+                            localData[index] = {...localData[index], ...formData};
+                        }
+                    } else {
+                        formData.BookingID = "DEMO" + Date.now();
+                        formData.Timestamp = new Date().toLocaleString('th-TH');
+                        localData.push(formData);
+                    }
+                    localStorage.setItem('hotelBookingDemoData', JSON.stringify(localData));
+                    
+                    showLoading(false);
+                    alert(isUpdate ? "[Demo] อัปเดตข้อมูลเรียบร้อย" : "[Demo] บันทึกข้อมูลเรียบร้อย");
+                    
+                    if(isAdmin) {
+                        cancelEdit();
+                        showView('dashboard');
+                    } else {
+                        document.getElementById('bookingForm').reset();
+                        calculateNights();
+                    }
+                }, 800);
+            }
+        });
+
+        // ==========================================
+        // การดึงข้อมูลและวิเคราะห์ (Dashboard)
+        // ==========================================
+        async function loadDashboardData() {
+            showLoading(true, "กำลังโหลดข้อมูล...");
+            let data = [];
+
+            if (GAS_URL) {
+                try {
+                    const response = await fetch(GAS_URL);
+                    data = await response.json();
+                } catch (error) {
+                    alert("ไม่สามารถดึงข้อมูลจาก Google Sheets ได้");
+                    showLoading(false);
+                    return;
+                }
+            } else {
+                data = localData; // ใช้ข้อมูล Demo
+            }
+
+            processDataForDashboard(data);
+            renderTable(data);
+            showLoading(false);
+        }
+
+        function processDataForDashboard(data) {
+            const total = data.length;
+            document.getElementById('statTotal').innerText = total;
+
+            if (total === 0) {
+                document.getElementById('statGender').innerText = "0 / 0";
+                document.getElementById('statStayType').innerText = "0 / 0";
+                document.getElementById('statAge').innerText = "0 (0)";
+                document.getElementById('statPosition').innerHTML = "<p class='text-gray-400'>ไม่มีข้อมูล</p>";
+                document.getElementById('statRoomType').innerHTML = "<p class='text-gray-400'>ไม่มีข้อมูล</p>";
+                return;
+            }
+
+            let fCount = 0, mCount = 0;
+            let pairCount = 0, singleCount = 0;
+            let ages = [];
+            let posCount = {};
+            let roomCount = {};
+
+            data.forEach(row => {
+                // Gender
+                if(row.Gender === 'หญิง') fCount++;
+                if(row.Gender === 'ชาย') mCount++;
+                
+                // Stay Type
+                if(row.StayType === 'พักคู่') pairCount++;
+                if(row.StayType === 'พักเดี่ยว') singleCount++;
+
+                // Age
+                let age = parseInt(row.Age);
+                if(!isNaN(age)) ages.push(age);
+
+                // Position
+                let pos = row.Position === 'อื่นๆ' ? row.PositionOther : row.Position;
+                if(!pos) pos = "ไม่ได้ระบุ";
+                posCount[pos] = (posCount[pos] || 0) + 1;
+
+                // Room Type
+                let room = row.RoomType || "ไม่ได้ระบุ";
+                roomCount[room] = (roomCount[room] || 0) + 1;
+            });
+
+            // Update Basic Stats
+            document.getElementById('statGender').innerText = `${fCount} / ${mCount}`;
+            document.getElementById('statStayType').innerText = `${pairCount} / ${singleCount}`;
+
+            // Calculate Mean & SD for Age
+            if (ages.length > 0) {
+                const sum = ages.reduce((a, b) => a + b, 0);
+                const mean = sum / ages.length;
+                const variance = ages.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / ages.length;
+                const sd = Math.sqrt(variance);
+                document.getElementById('statAge').innerText = `${mean.toFixed(1)} (${sd.toFixed(2)})`;
+            } else {
+                document.getElementById('statAge').innerText = "- (-)";
+            }
+
+            // Render Frequencies & Percentages
+            const renderList = (counts, totalVal) => {
+                return Object.entries(counts).sort((a,b) => b[1]-a[1]).map(([key, val]) => {
+                    const pct = ((val/totalVal)*100).toFixed(1);
+                    return `<div class="flex justify-between items-center bg-gray-50 p-2 rounded">
+                                <span class="truncate pr-2">${key}</span>
+                                <span class="font-semibold">${val} <span class="text-xs text-gray-500 font-normal">(${pct}%)</span></span>
+                            </div>`;
+                }).join('');
+            };
+
+            document.getElementById('statPosition').innerHTML = renderList(posCount, total);
+            document.getElementById('statRoomType').innerHTML = renderList(roomCount, total);
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('dataTableBody');
+            tbody.innerHTML = '';
+
+            if (data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-4 text-center text-gray-500">ยังไม่มีข้อมูลการลงทะเบียน</td></tr>`;
+                return;
+            }
+
+            data.forEach((row, index) => {
+                // เช็ค Missing values พื้นฐาน
+                let missingCount = 0;
+                if(!row.Age) missingCount++;
+                if(!row.Email) missingCount++;
+                if(!row.Subdistrict) missingCount++;
+                
+                let statusHtml = missingCount > 0 
+                    ? `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">ขาด ${missingCount} ช่อง</span>`
+                    : `<span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">สมบูรณ์</span>`;
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-sky-50 transition cursor-pointer";
+                tr.onclick = () => editRecord(row);
+                tr.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap text-gray-500">${index + 1}</td>
+                    <td class="px-4 py-3 whitespace-nowrap font-medium text-gray-900">${row.FullName || '-'}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-gray-500">${row.Position === 'อื่นๆ' ? row.PositionOther : (row.Position || '-')}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-gray-500">${row.Subdistrict || '-'}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">${statusHtml}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-center">
+                        <button class="text-sky-600 hover:text-sky-900"><i data-lucide="edit" class="h-4 w-4"></i></button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // การแก้ไขข้อมูล (Edit Mode)
+        // ==========================================
+        function editRecord(row) {
+            showView('form');
+            window.scrollTo(0,0);
+            
+            // นำข้อมูลไปใส่ในฟอร์ม
+            document.getElementById('BookingID').value = row.BookingID;
+            document.getElementById('FullName').value = row.FullName || '';
+            document.getElementById('Age').value = row.Age || '';
+            document.getElementById('Phone').value = row.Phone || '';
+            document.getElementById('Email').value = row.Email || '';
+            document.getElementById('Organization').value = row.Organization || '';
+            document.getElementById('Subdistrict').value = row.Subdistrict || '';
+            
+            // เซ็ตวันที่
+            if(row.CheckIn) document.getElementById('CheckIn').value = row.CheckIn;
+            if(row.CheckOut) document.getElementById('CheckOut').value = row.CheckOut;
+            calculateNights();
+
+            document.getElementById('Roommate').value = row.Roommate || '';
+            document.getElementById('SpecialRequest').value = row.SpecialRequest || '';
+
+            // เซ็ต Radio Buttons
+            setRadio('Position', row.Position);
+            document.getElementById('PositionOther').value = row.PositionOther || '';
+            toggleOtherPos();
+
+            setRadio('Gender', row.Gender);
+            setRadio('RoomType', row.RoomType);
+            
+            setRadio('StayType', row.StayType);
+            toggleRoommate();
+
+            // เปลี่ยน UI ปุ่ม
+            document.getElementById('submitBtnText').innerText = "อัปเดตข้อมูล";
+            document.getElementById('submitBtn').classList.replace('bg-sky-600', 'bg-orange-500');
+            document.getElementById('submitBtn').classList.replace('hover:bg-sky-700', 'hover:bg-orange-600');
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+        }
+
+        function setRadio(name, value) {
+            const radios = document.getElementsByName(name);
+            for(let i=0; i<radios.length; i++){
+                if(radios[i].value === value){
+                    radios[i].checked = true;
+                    return;
+                }
+            }
+        }
+
+        function cancelEdit() {
+            document.getElementById('bookingForm').reset();
+            document.getElementById('BookingID').value = "";
+            calculateNights();
+            toggleOtherPos();
+            toggleRoommate();
+            
+            document.getElementById('submitBtnText').innerText = "บันทึกข้อมูลการจอง";
+            document.getElementById('submitBtn').classList.replace('bg-orange-500', 'bg-sky-600');
+            document.getElementById('submitBtn').classList.replace('hover:bg-orange-600', 'hover:bg-sky-700');
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            
+            if(isAdmin) showView('dashboard');
+        }
+
+        // ==========================================
+        // Utility
+        // ==========================================
+        function showLoading(show, text="กำลังโหลด...") {
+            const loader = document.getElementById('loader');
+            if(show) {
+                document.getElementById('loaderText').innerText = text;
+                loader.classList.remove('hidden');
+            } else {
+                loader.classList.add('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
